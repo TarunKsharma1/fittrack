@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>FitTrack — Gym Manager</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --bg: #0f0f0f;
+    --surface: #1a1a1a;
+    --surface2: #242424;
+    --surface3: #2e2e2e;
+    --border: #333;
+    --text: #f0f0f0;
+    --muted: #888;
+    --accent: #c6ff00;
+    --paid: #22c55e;
+    --due: #f59e0b;
+    --overdue: #ef4444;
+    --radius: 14px;
+    --radius-sm: 8px;
+    --tab-h: 64px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+  }
+  .app-shell {
+    width: 100%; max-width: 430px; min-height: 100vh;
+    background: var(--bg);
+    display: flex; flex-direction: column; overflow: hidden;
+    position: relative;
+  }
+  .header {
+    padding: 20px 20px 14px;
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--bg);
+    position: sticky; top: 0; z-index: 100;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .header-logo { font-family: 'Bebas Neue', sans-serif; font-size: 28px; letter-spacing: 2px; color: var(--accent); line-height: 1; }
+  .header-sub { font-size: 11px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; }
+  .search-wrap { padding: 14px 20px 0; flex-shrink: 0; }
+  .search-input {
+    width: 100%; background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 50px; padding: 11px 18px 11px 42px;
+    color: var(--text); font-family: 'DM Sans', sans-serif; font-size: 14px; outline: none;
+    transition: border-color 0.2s;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='8'%3E%3C/circle%3E%3Cpath d='m21 21-4.35-4.35'%3E%3C/path%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: 14px center;
+  }
+  .search-input:focus { border-color: var(--accent); }
+  .search-input::placeholder { color: var(--muted); }
+  .status-legend { display: flex; gap: 16px; padding: 12px 20px 0; flex-shrink: 0; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+  .stats-bar { display: flex; gap: 10px; padding: 14px 20px 0; flex-shrink: 0; }
+  .stat-card { flex: 1; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px; text-align: center; }
+  .stat-value { font-family: 'Bebas Neue', sans-serif; font-size: 26px; color: var(--accent); line-height: 1; }
+  .stat-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; margin-top: 3px; font-weight: 600; }
+  .section-title {
+    padding: 18px 20px 10px; font-size: 13px; font-weight: 600; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 1px;
+    display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;
+  }
+  .member-count { background: var(--surface2); color: var(--accent); font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 20px; }
+  .members-list { padding: 0 12px 10px; flex: 1; overflow-y: auto; }
+  .member-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 14px 16px; margin-bottom: 10px;
+    display: flex; align-items: center; gap: 14px;
+    cursor: pointer; transition: background 0.15s, transform 0.1s;
+    position: relative; overflow: hidden;
+  }
+  .member-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; border-radius: 3px 0 0 3px; }
+  .member-card.paid::before { background: var(--paid); }
+  .member-card.due::before { background: var(--due); }
+  .member-card.overdue::before { background: var(--overdue); }
+  .member-card:hover { background: var(--surface2); transform: translateY(-1px); }
+  .member-card:active { transform: scale(0.99); }
+  .member-avatar { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 700; flex-shrink: 0; overflow: hidden; }
+  .member-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .member-info { flex: 1; min-width: 0; }
+  .member-name { font-weight: 600; font-size: 15px; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .member-contact { font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+  .member-status-text { font-size: 11px; font-weight: 500; }
+  .status-paid { color: var(--paid); }
+  .status-due { color: var(--due); }
+  .status-overdue { color: var(--overdue); }
+  .member-badge { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+  .arrow-icon { color: var(--muted); font-size: 14px; flex-shrink: 0; }
+  .empty-state { text-align: center; padding: 60px 30px; color: var(--muted); }
+  .empty-icon { font-size: 48px; margin-bottom: 16px; }
+  .empty-title { font-size: 18px; font-weight: 600; color: var(--text); margin-bottom: 8px; }
+  .empty-desc { font-size: 14px; line-height: 1.5; }
+  .tab-bar {
+    height: var(--tab-h); background: var(--surface); border-top: 1px solid var(--border);
+    display: flex; position: sticky; bottom: 0; z-index: 200; flex-shrink: 0;
+  }
+  .tab-item {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 4px; cursor: pointer; background: none; border: none; color: var(--muted);
+    font-family: 'DM Sans', sans-serif; font-size: 11px; font-weight: 500; transition: color 0.2s; padding: 0;
+  }
+  .tab-item.active { color: var(--accent); }
+  .tab-icon { font-size: 20px; }
+  .screen { display: none; flex-direction: column; flex: 1; overflow: hidden; }
+  .screen.active { display: flex; }
+  .screen-scroll { flex: 1; overflow-y: auto; }
+  .screen-header {
+    padding: 20px 20px 14px; font-family: 'Bebas Neue', sans-serif; font-size: 26px; letter-spacing: 1.5px;
+    border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px;
+    flex-shrink: 0; background: var(--bg); z-index: 50;
+  }
+  .back-btn { background: none; border: none; color: var(--accent); font-size: 22px; cursor: pointer; padding: 0; }
+  .photo-section { display: flex; flex-direction: column; align-items: center; padding: 28px 20px 20px; }
+  .avatar-upload {
+    width: 100px; height: 100px; border-radius: 50%; background: var(--surface2);
+    border: 2px dashed var(--border); display: flex; align-items: center; justify-content: center;
+    cursor: pointer; overflow: hidden; transition: border-color 0.2s;
+  }
+  .avatar-upload:hover { border-color: var(--accent); }
+  .avatar-upload img { width: 100%; height: 100%; object-fit: cover; }
+  .avatar-placeholder { font-size: 36px; color: var(--muted); }
+  .photo-btn {
+    margin-top: 12px; background: var(--accent); color: #000; border: none; border-radius: 50px;
+    padding: 9px 22px; font-family: 'DM Sans', sans-serif; font-weight: 700; font-size: 13px;
+    cursor: pointer; display: flex; align-items: center; gap: 7px;
+  }
+  .form-body { padding: 0 20px 20px; }
+  .form-group { margin-bottom: 18px; }
+  .form-label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 8px; display: block; }
+  .form-input {
+    width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    padding: 13px 16px; color: var(--text); font-family: 'DM Sans', sans-serif; font-size: 15px; outline: none; transition: border-color 0.2s;
+  }
+  .form-input:focus { border-color: var(--accent); background: var(--surface3); }
+  .form-input::placeholder { color: var(--muted); font-size: 14px; }
+  .period-pills { display: flex; gap: 10px; flex-wrap: wrap; }
+  .period-pill {
+    padding: 10px 20px; border-radius: 50px; background: var(--surface2); border: 1.5px solid var(--border);
+    color: var(--muted); font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s;
+  }
+  .period-pill.selected { background: var(--accent); border-color: var(--accent); color: #000; }
+  .submit-btn {
+    width: 100%; background: var(--accent); border: none; border-radius: var(--radius); padding: 16px;
+    color: #000; font-family: 'Bebas Neue', sans-serif; font-size: 20px; letter-spacing: 2px;
+    cursor: pointer; margin-top: 8px; transition: opacity 0.2s;
+  }
+  .submit-btn:hover { opacity: 0.9; }
+  .submit-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .detail-header {
+    padding: 14px 20px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--border); flex-shrink: 0; background: var(--bg); z-index: 50;
+  }
+  .detail-title { font-size: 16px; font-weight: 700; }
+  .edit-btn { background: none; border: none; color: var(--accent); font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .detail-avatar-section { display: flex; flex-direction: column; align-items: center; padding: 30px 20px 20px; }
+  .detail-avatar { width: 100px; height: 100px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-bottom: 12px; overflow: hidden; border: 3px solid var(--surface3); }
+  .detail-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .detail-status-badge { padding: 5px 18px; border-radius: 50px; font-size: 13px; font-weight: 700; }
+  .badge-paid { background: rgba(34,197,94,0.15); color: var(--paid); border: 1px solid rgba(34,197,94,0.3); }
+  .badge-due { background: rgba(245,158,11,0.15); color: var(--due); border: 1px solid rgba(245,158,11,0.3); }
+  .badge-overdue { background: rgba(239,68,68,0.15); color: var(--overdue); border: 1px solid rgba(239,68,68,0.3); }
+  .detail-fields { padding: 0 20px; }
+  .detail-row { padding: 16px 0; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px; }
+  .detail-row:last-child { border-bottom: none; }
+  .detail-field-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; font-weight: 600; }
+  .detail-field-value { font-size: 16px; font-weight: 500; }
+  .detail-actions { padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+  .renew-btn {
+    width: 100%; background: var(--accent); border: none; border-radius: var(--radius); padding: 16px;
+    font-family: 'Bebas Neue', sans-serif; font-size: 20px; letter-spacing: 2px; color: #000; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .delete-btn {
+    width: 100%; background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.3); border-radius: var(--radius); padding: 16px;
+    font-family: 'Bebas Neue', sans-serif; font-size: 20px; letter-spacing: 2px; color: var(--overdue); cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .attendance-header {
+    padding: 20px 20px 14px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--border); flex-shrink: 0; background: var(--bg); z-index: 50;
+  }
+  .attendance-title { font-family: 'Bebas Neue', sans-serif; font-size: 26px; letter-spacing: 1.5px; }
+  .refresh-btn { background: none; border: none; color: var(--accent); font-size: 22px; cursor: pointer; }
+  .date-nav { display: flex; align-items: center; gap: 8px; margin: 14px 20px 0; flex-shrink: 0; }
+  .date-nav-btn {
+    background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+    border-radius: var(--radius-sm); padding: 8px 16px; font-size: 18px; cursor: pointer;
+  }
+  .date-nav-label {
+    flex: 1; background: var(--surface2); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 10px 16px; font-size: 12px; font-weight: 600; color: var(--muted);
+    text-align: center;
+  }
+  .attendance-list { padding: 12px; flex: 1; overflow-y: auto; }
+  .attendance-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 14px; margin-bottom: 10px; display: flex; align-items: center; gap: 12px;
+  }
+  .att-info { flex: 1; min-width: 0; }
+  .att-name { font-weight: 600; font-size: 14px; }
+  .att-status { font-size: 12px; margin-top: 2px; }
+  .att-status.present { color: var(--paid); }
+  .att-status.absent { color: var(--overdue); }
+  .att-status.not-marked { color: var(--muted); }
+  .att-buttons { display: flex; gap: 8px; flex-shrink: 0; }
+  .att-btn {
+    width: 38px; height: 38px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    border: none; cursor: pointer; font-size: 16px; transition: transform 0.1s;
+  }
+  .att-btn:active { transform: scale(0.9); }
+  .att-btn-present { background: rgba(34,197,94,0.15); border: 1.5px solid var(--paid); color: var(--paid); }
+  .att-btn-present.active { background: var(--paid); color: #000; }
+  .att-btn-absent { background: rgba(239,68,68,0.1); border: 1.5px solid var(--overdue); color: var(--overdue); }
+  .att-btn-absent.active { background: var(--overdue); color: #fff; }
+  .modal-overlay {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85);
+    z-index: 500; align-items: flex-end; backdrop-filter: blur(4px);
+  }
+  .modal-overlay.open { display: flex; }
+  .modal-sheet {
+    width: 100%; max-width: 430px; margin: 0 auto; background: var(--surface);
+    border-radius: 24px 24px 0 0; padding: 24px 20px 32px; max-height: 90vh; overflow-y: auto;
+    animation: slideUp 0.3s ease;
+  }
+  @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  .modal-handle { width: 40px; height: 4px; background: var(--border); border-radius: 4px; margin: 0 auto 20px; }
+  .modal-title { font-family: 'Bebas Neue', sans-serif; font-size: 24px; letter-spacing: 1.5px; margin-bottom: 20px; }
+  .confirm-overlay {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85);
+    z-index: 600; align-items: center; justify-content: center; backdrop-filter: blur(4px);
+  }
+  .confirm-overlay.open { display: flex; }
+  .confirm-box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 28px 24px; width: calc(100% - 40px); max-width: 340px; text-align: center; }
+  .confirm-icon { font-size: 40px; margin-bottom: 14px; }
+  .confirm-title { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+  .confirm-msg { font-size: 14px; color: var(--muted); margin-bottom: 24px; line-height: 1.5; }
+  .confirm-btns { display: flex; gap: 12px; }
+  .confirm-cancel { flex: 1; padding: 13px; border-radius: var(--radius-sm); background: var(--surface2); border: 1px solid var(--border); color: var(--text); font-family: 'DM Sans', sans-serif; font-weight: 600; cursor: pointer; font-size: 14px; }
+  .confirm-ok { flex: 1; padding: 13px; border-radius: var(--radius-sm); background: var(--overdue); border: none; color: #fff; font-family: 'DM Sans', sans-serif; font-weight: 700; cursor: pointer; font-size: 14px; }
+  .loader-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 700; align-items: center; justify-content: center; flex-direction: column; gap: 16px; }
+  .loader-overlay.open { display: flex; }
+  .spinner { width: 44px; height: 44px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loader-text { color: var(--muted); font-size: 14px; }
+  .toast {
+    position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: var(--accent); color: #000; padding: 12px 24px; border-radius: 50px;
+    font-weight: 700; font-size: 14px; opacity: 0; transition: opacity 0.3s, transform 0.3s;
+    z-index: 1000; white-space: nowrap; max-width: 90vw; text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .toast.error { background: var(--overdue); color: #fff; }
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  @media (min-width: 430px) {
+    body { background: #050505; }
+    .app-shell { box-shadow: 0 0 80px rgba(0,0,0,0.8); }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+
+  <!-- ── MEMBERS SCREEN ── -->
+  <div class="screen active" id="screen-members">
+    <div class="header">
+      <div>
+        <div class="header-logo">FitTrack</div>
+        <div class="header-sub">Gym Manager</div>
+      </div>
+      <div style="text-align:right;">
+        <div style="font-size:11px;color:var(--accent);font-weight:600;">● Live</div>
+        <div style="font-size:10px;color:var(--muted);">Supabase DB</div>
+      </div>
+    </div>
+    <div class="search-wrap">
+      <input class="search-input" type="text" placeholder="Search by name or contact..." id="searchInput" oninput="filterMembers()">
+    </div>
+    <div class="status-legend">
+      <div class="legend-item"><div class="legend-dot" style="background:var(--paid)"></div>Paid</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--due)"></div>Due Soon</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--overdue)"></div>Overdue</div>
+    </div>
+    <div class="stats-bar" id="statsBar"></div>
+    <div class="section-title">
+      <span>Members</span>
+      <span class="member-count" id="memberCountBadge">0</span>
+    </div>
+    <div class="members-list" id="membersList">
+      <div class="empty-state"><div class="empty-icon">⏳</div><div class="empty-title">Loading...</div></div>
+    </div>
+  </div>
+
+  <!-- ── ADD MEMBER SCREEN ── -->
+  <div class="screen" id="screen-add">
+    <div class="screen-header">Add Member</div>
+    <div class="screen-scroll">
+      <div class="photo-section">
+        <div class="avatar-upload" onclick="document.getElementById('photoInput').click()">
+          <img id="photoPreview" src="" style="display:none;width:100%;height:100%;object-fit:cover;">
+          <span class="avatar-placeholder" id="avatarPlaceholder">👤</span>
+        </div>
+        <input type="file" id="photoInput" accept="image/*" style="display:none" onchange="handlePhotoUpload(event)">
+        <button class="photo-btn" onclick="document.getElementById('photoInput').click()">📷 Upload Photo</button>
+      </div>
+      <div class="form-body">
+        <div class="form-group">
+          <label class="form-label">Full Name *</label>
+          <input class="form-input" type="text" id="addName" placeholder="Enter member name">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Address</label>
+          <input class="form-input" type="text" id="addAddress" placeholder="Enter address">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Age</label>
+          <input class="form-input" type="number" id="addAge" placeholder="Enter age" min="5" max="100">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Contact *</label>
+          <input class="form-input" type="tel" id="addContact" placeholder="Enter phone number">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Membership Period</label>
+          <div class="period-pills" id="periodPills">
+            <div class="period-pill selected" data-val="1 Month" onclick="selectPeriod(this)">1 Month</div>
+            <div class="period-pill" data-val="3 Months" onclick="selectPeriod(this)">3 Months</div>
+            <div class="period-pill" data-val="6 Months" onclick="selectPeriod(this)">6 Months</div>
+            <div class="period-pill" data-val="1 Year" onclick="selectPeriod(this)">1 Year</div>
+          </div>
+        </div>
+        <button class="submit-btn" id="addBtn" onclick="addMember()">Add Member</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── ATTENDANCE SCREEN ── -->
+  <div class="screen" id="screen-attendance">
+    <div class="attendance-header">
+      <div class="attendance-title">Attendance</div>
+      <button class="refresh-btn" onclick="renderAttendance()">↻</button>
+    </div>
+    <div class="date-nav">
+      <button class="date-nav-btn" onclick="changeDate(-1)">‹</button>
+      <div class="date-nav-label" id="attendanceDateLabel"></div>
+      <button class="date-nav-btn" onclick="changeDate(1)">›</button>
+    </div>
+    <div class="stats-bar" id="attStatsBar"></div>
+    <div class="attendance-list" id="attendanceList"></div>
+  </div>
+
+  <!-- ── MEMBER DETAIL SCREEN ── -->
+  <div class="screen" id="screen-detail">
+    <div class="detail-header">
+      <button class="back-btn" onclick="showScreen('members')">←</button>
+      <div class="detail-title">Member Details</div>
+      <button class="edit-btn" onclick="openEditModal()">Edit</button>
+    </div>
+    <div class="screen-scroll">
+      <div class="detail-avatar-section">
+        <div class="detail-avatar" id="detailAvatar"></div>
+        <div class="detail-status-badge" id="detailStatusBadge"></div>
+      </div>
+      <div class="detail-fields" id="detailFields"></div>
+      <div style="padding:16px 20px 6px;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:1px;border-top:1px solid var(--border);margin-top:4px;">
+        Recent Attendance (Last 10 Days)
+      </div>
+      <div id="memberAttHistory" style="padding:0 20px 8px;"></div>
+      <div class="detail-actions">
+        <button class="renew-btn" onclick="renewMembership()">🔄 Renew Membership</button>
+        <button class="delete-btn" onclick="confirmDelete()">🗑 Delete Member</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB BAR -->
+  <div class="tab-bar">
+    <button class="tab-item active" id="tab-members" onclick="showScreen('members')">
+      <span class="tab-icon">👥</span><span>Members</span>
+    </button>
+    <button class="tab-item" id="tab-add" onclick="showScreen('add')">
+      <span class="tab-icon">➕</span><span>Add Member</span>
+    </button>
+    <button class="tab-item" id="tab-attendance" onclick="showScreen('attendance')">
+      <span class="tab-icon">✅</span><span>Attendance</span>
+    </button>
+  </div>
+</div>
+
+<!-- EDIT MODAL -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title">Edit Member</div>
+    <div class="form-group">
+      <label class="form-label">Full Name</label>
+      <input class="form-input" type="text" id="editName">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Address</label>
+      <input class="form-input" type="text" id="editAddress">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Age</label>
+      <input class="form-input" type="number" id="editAge">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Contact</label>
+      <input class="form-input" type="tel" id="editContact">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Membership Period</label>
+      <div class="period-pills" id="editPeriodPills">
+        <div class="period-pill" data-val="1 Month" onclick="selectEditPeriod(this)">1 Month</div>
+        <div class="period-pill" data-val="3 Months" onclick="selectEditPeriod(this)">3 Months</div>
+        <div class="period-pill" data-val="6 Months" onclick="selectEditPeriod(this)">6 Months</div>
+        <div class="period-pill" data-val="1 Year" onclick="selectEditPeriod(this)">1 Year</div>
+      </div>
+    </div>
+    <button class="submit-btn" id="saveEditBtn" onclick="saveEdit()">Save Changes</button>
+    <button style="width:100%;margin-top:12px;background:none;border:none;color:var(--muted);font-family:'DM Sans',sans-serif;font-size:14px;cursor:pointer;padding:12px;" onclick="closeEditModal()">Cancel</button>
+  </div>
+</div>
+
+<!-- CONFIRM DELETE -->
+<div class="confirm-overlay" id="confirmOverlay">
+  <div class="confirm-box">
+    <div class="confirm-icon">🗑️</div>
+    <div class="confirm-title">Delete Member?</div>
+    <div class="confirm-msg">This cannot be undone. The member and all their attendance records will be permanently removed.</div>
+    <div class="confirm-btns">
+      <button class="confirm-cancel" onclick="closeConfirm()">Cancel</button>
+      <button class="confirm-ok" onclick="deleteMember()">Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- LOADER -->
+<div class="loader-overlay" id="loaderOverlay">
+  <div class="spinner"></div>
+  <div class="loader-text" id="loaderText">Please wait...</div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+const SUPABASE_URL = 'https://kfpqmmzcpxppduqcftfq.supabase.co';
+const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtmcHFtbXpjcHhwcGR1cWNmdGZxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUyNDIyMTIsImV4cCI6MjA5MDgxODIxMn0.sa6Cj6sMZkbyN2G9sRT7_tm_TI7b6srpNWQnHwhdDHE';
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+
+let members = [];
+let currentMemberId = null;
+let addPhotoData = null;
+let selectedPeriod = '1 Month';
+let editPeriodVal = '1 Month';
+let attendanceDate = new Date();
+
+// ── UTILS ──────────────────────────────────────────────────────────────
+function dateKey(d) { return d.toISOString().split('T')[0]; }
+
+function getMembershipDays(p) {
+  return {'1 Month':30,'3 Months':90,'6 Months':180,'1 Year':365}[p] || 30;
+}
+
+function getStatus(m) {
+  const days = getMembershipDays(m.period);
+  const diff = Math.floor((Date.now() - new Date(m.last_payment)) / 86400000);
+  const rem = days - diff;
+  if (rem < 0) return { s: 'overdue', text: `${Math.abs(rem)} days overdue` };
+  if (rem <= 7) return { s: 'due', text: `${rem} days until due` };
+  return { s: 'paid', text: `${rem} days until due` };
+}
+
+function initials(name) { return name.split(' ').map(n=>n[0]).join('').toUpperCase().slice(0,2); }
+
+function avatarColor(id) {
+  const c = ['#c6ff00','#22c55e','#f59e0b','#06b6d4','#a855f7','#f43f5e'];
+  let h = 0; for (let ch of String(id)) h = (h*31+ch.charCodeAt(0))%c.length;
+  return c[Math.abs(h)%c.length];
+}
+
+function fmtDate(iso) {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleDateString('en-IN',{day:'2-digit',month:'2-digit',year:'numeric'});
+}
+
+function fmtFull(d) {
+  return d.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+}
+
+function avatarEl(m, size=48) {
+  const fs = size > 60 ? 36 : 18;
+  if (m.photo) return `<div style="width:${size}px;height:${size}px;border-radius:50%;overflow:hidden;flex-shrink:0;border:2px solid var(--surface3);"><img src="${m.photo}" style="width:100%;height:100%;object-fit:cover;"></div>`;
+  return `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${avatarColor(m.id)};display:flex;align-items:center;justify-content:center;flex-shrink:0;font-family:'Bebas Neue',sans-serif;font-size:${fs}px;color:#000;">${initials(m.name)}</div>`;
+}
+
+// ── UI ─────────────────────────────────────────────────────────────────
+function toast(msg, err=false) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'toast'+(err?' error':'');
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 2800);
+}
+function loader(txt='Please wait...') { document.getElementById('loaderText').textContent=txt; document.getElementById('loaderOverlay').classList.add('open'); }
+function hideLoader() { document.getElementById('loaderOverlay').classList.remove('open'); }
+
+function showScreen(name, id) {
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('.tab-item').forEach(t=>t.classList.remove('active'));
+  document.getElementById('screen-'+name).classList.add('active');
+  const tab = document.getElementById('tab-'+name);
+  if (tab) tab.classList.add('active');
+  if (name==='members') loadMembers();
+  if (name==='add') resetAdd();
+  if (name==='attendance') renderAttendance();
+  if (name==='detail' && id) renderDetail(id);
+}
+
+// ── MEMBERS ────────────────────────────────────────────────────────────
+async function loadMembers() {
+  const {data,error} = await db.from('members').select('*').order('created_at',{ascending:false});
+  if (error) { toast('❌ Failed to load members',true); return; }
+  members = data||[];
+  renderMembers();
+}
+
+function renderMembers(filter='') {
+  const filtered = members.filter(m=>
+    m.name.toLowerCase().includes(filter.toLowerCase()) ||
+    (m.contact||'').includes(filter)
+  );
+  document.getElementById('memberCountBadge').textContent = filtered.length;
+
+  const paid=members.filter(m=>getStatus(m).s==='paid').length;
+  const due=members.filter(m=>getStatus(m).s==='due').length;
+  const ov=members.filter(m=>getStatus(m).s==='overdue').length;
+  document.getElementById('statsBar').innerHTML = `
+    <div class="stat-card"><div class="stat-value" style="color:var(--paid)">${paid}</div><div class="stat-label">Paid</div></div>
+    <div class="stat-card"><div class="stat-value" style="color:var(--due)">${due}</div><div class="stat-label">Due Soon</div></div>
+    <div class="stat-card"><div class="stat-value" style="color:var(--overdue)">${ov}</div><div class="stat-label">Overdue</div></div>
+    <div class="stat-card"><div class="stat-value">${members.length}</div><div class="stat-label">Total</div></div>
+  `;
+
+  if (!filtered.length) {
+    document.getElementById('membersList').innerHTML = `<div class="empty-state"><div class="empty-icon">🏋️</div><div class="empty-title">${filter?'No results':'No Members Yet'}</div><div class="empty-desc">${filter?'Try a different search':'Add your first member below'}</div></div>`;
+    return;
+  }
+  document.getElementById('membersList').innerHTML = filtered.map(m=>{
+    const ps=getStatus(m);
+    const dotC = ps.s==='paid'?'var(--paid)':ps.s==='due'?'var(--due)':'var(--overdue)';
+    return `<div class="member-card ${ps.s}" onclick="showScreen('detail','${m.id}')">
+      ${avatarEl(m,48)}
+      <div class="member-info">
+        <div class="member-name">${m.name}</div>
+        <div class="member-contact">${m.contact||'—'}</div>
+        <div class="member-status-text status-${ps.s}">${ps.text}</div>
+      </div>
+      <div class="member-badge" style="background:${dotC}"></div>
+      <div class="arrow-icon">›</div>
+    </div>`;
+  }).join('');
+}
+
+function filterMembers() { renderMembers(document.getElementById('searchInput').value); }
+
+// ── ADD MEMBER ─────────────────────────────────────────────────────────
+function selectPeriod(el) {
+  document.querySelectorAll('#periodPills .period-pill').forEach(p=>p.classList.remove('selected'));
+  el.classList.add('selected'); selectedPeriod=el.dataset.val;
+}
+
+function handlePhotoUpload(e) {
+  const file=e.target.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=ev=>{
+    const img=new Image();
+    img.onload=()=>{
+      const canvas=document.createElement('canvas');
+      const max=300; let w=img.width,h=img.height;
+      if(w>max||h>max){if(w>h){h=Math.round(h*max/w);w=max;}else{w=Math.round(w*max/h);h=max;}}
+      canvas.width=w;canvas.height=h;
+      canvas.getContext('2d').drawImage(img,0,0,w,h);
+      addPhotoData=canvas.toDataURL('image/jpeg',0.75);
+      document.getElementById('photoPreview').src=addPhotoData;
+      document.getElementById('photoPreview').style.display='block';
+      document.getElementById('avatarPlaceholder').style.display='none';
+    };
+    img.src=ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function resetAdd() {
+  ['addName','addAddress','addAge','addContact'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('photoPreview').style.display='none';
+  document.getElementById('avatarPlaceholder').style.display='block';
+  document.getElementById('photoInput').value='';
+  addPhotoData=null; selectedPeriod='1 Month';
+  document.querySelectorAll('#periodPills .period-pill').forEach((p,i)=>p.classList.toggle('selected',i===0));
+}
+
+async function addMember() {
+  const name=document.getElementById('addName').value.trim();
+  const contact=document.getElementById('addContact').value.trim();
+  if(!name){toast('⚠️ Name is required',true);return;}
+  if(!contact){toast('⚠️ Contact is required',true);return;}
+  const btn=document.getElementById('addBtn'); btn.disabled=true;
+  loader('Adding member...');
+  const {error}=await db.from('members').insert({
+    name,
+    address:document.getElementById('addAddress').value.trim(),
+    age:parseInt(document.getElementById('addAge').value)||null,
+    contact, period:selectedPeriod,
+    photo:addPhotoData,
+    joined:new Date().toISOString(),
+    last_payment:new Date().toISOString()
+  });
+  hideLoader(); btn.disabled=false;
+  if(error){toast('❌ Failed to add member',true);return;}
+  toast('✅ Member added!');
+  showScreen('members');
+}
+
+// ── DETAIL ─────────────────────────────────────────────────────────────
+async function renderDetail(id) {
+  currentMemberId=id;
+  const m=members.find(x=>x.id===id); if(!m) return;
+  const ps=getStatus(m);
+  const av=document.getElementById('detailAvatar');
+  if(m.photo){av.style.background='transparent';av.innerHTML=`<img src="${m.photo}" style="width:100%;height:100%;object-fit:cover;">`;}
+  else{av.style.background=avatarColor(m.id);av.innerHTML=`<span style="font-family:'Bebas Neue',sans-serif;font-size:36px;color:#000;">${initials(m.name)}</span>`;}
+  const bm={paid:['badge-paid','Paid'],due:['badge-due','Due Soon'],overdue:['badge-overdue','Overdue']};
+  const b=document.getElementById('detailStatusBadge');
+  b.className='detail-status-badge '+bm[ps.s][0]; b.textContent=bm[ps.s][1];
+  document.getElementById('detailFields').innerHTML=`
+    <div class="detail-row"><div class="detail-field-label">Name</div><div class="detail-field-value">${m.name}</div></div>
+    <div class="detail-row"><div class="detail-field-label">Age</div><div class="detail-field-value">${m.age?m.age+' years':'—'}</div></div>
+    <div class="detail-row"><div class="detail-field-label">Contact</div><div class="detail-field-value">${m.contact||'—'}</div></div>
+    <div class="detail-row"><div class="detail-field-label">Address</div><div class="detail-field-value">${m.address||'—'}</div></div>
+    <div class="detail-row"><div class="detail-field-label">Membership Period</div><div class="detail-field-value">${m.period}</div></div>
+    <div class="detail-row"><div class="detail-field-label">Joined On</div><div class="detail-field-value">${fmtDate(m.joined)}</div></div>
+    <div class="detail-row"><div class="detail-field-label">Last Payment</div><div class="detail-field-value">${fmtDate(m.last_payment)}</div></div>
+    <div class="detail-row"><div class="detail-field-label">Payment Status</div><div class="detail-field-value status-${ps.s}">${ps.text}</div></div>
+  `;
+  // Attendance history
+  const {data:att}=await db.from('attendance').select('date,status').eq('member_id',id).order('date',{ascending:false}).limit(10);
+  document.getElementById('memberAttHistory').innerHTML = att&&att.length
+    ? att.map(a=>`<div style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border);"><span style="font-size:13px;color:var(--muted);">${fmtDate(a.date)}</span><span style="font-size:12px;font-weight:700;color:${a.status==='present'?'var(--paid)':'var(--overdue)'};">${a.status==='present'?'✓ Present':'✕ Absent'}</span></div>`).join('')
+    : `<div style="font-size:13px;color:var(--muted);padding:12px 0;">No records yet</div>`;
+}
+
+async function renewMembership() {
+  loader('Renewing...');
+  const now=new Date().toISOString();
+  const {error}=await db.from('members').update({last_payment:now}).eq('id',currentMemberId);
+  hideLoader();
+  if(error){toast('❌ Failed',true);return;}
+  const idx=members.findIndex(m=>m.id===currentMemberId);
+  if(idx!==-1) members[idx].last_payment=now;
+  renderDetail(currentMemberId); toast('🎉 Membership renewed!');
+}
+
+function confirmDelete(){document.getElementById('confirmOverlay').classList.add('open');}
+function closeConfirm(){document.getElementById('confirmOverlay').classList.remove('open');}
+
+async function deleteMember() {
+  closeConfirm(); loader('Deleting...');
+  const {error}=await db.from('members').delete().eq('id',currentMemberId);
+  hideLoader();
+  if(error){toast('❌ Failed',true);return;}
+  members=members.filter(m=>m.id!==currentMemberId);
+  toast('🗑️ Member deleted'); showScreen('members');
+}
+
+// ── EDIT MODAL ─────────────────────────────────────────────────────────
+function openEditModal() {
+  const m=members.find(x=>x.id===currentMemberId); if(!m) return;
+  document.getElementById('editName').value=m.name;
+  document.getElementById('editAddress').value=m.address||'';
+  document.getElementById('editAge').value=m.age||'';
+  document.getElementById('editContact').value=m.contact||'';
+  editPeriodVal=m.period;
+  document.querySelectorAll('#editPeriodPills .period-pill').forEach(p=>p.classList.toggle('selected',p.dataset.val===m.period));
+  document.getElementById('editModal').classList.add('open');
+}
+function closeEditModal(){document.getElementById('editModal').classList.remove('open');}
+function selectEditPeriod(el){
+  document.querySelectorAll('#editPeriodPills .period-pill').forEach(p=>p.classList.remove('selected'));
+  el.classList.add('selected'); editPeriodVal=el.dataset.val;
+}
+
+async function saveEdit() {
+  const name=document.getElementById('editName').value.trim();
+  if(!name){toast('⚠️ Name required',true);return;}
+  const btn=document.getElementById('saveEditBtn'); btn.disabled=true;
+  loader('Saving...');
+  const upd={name,address:document.getElementById('editAddress').value.trim(),age:parseInt(document.getElementById('editAge').value)||null,contact:document.getElementById('editContact').value.trim(),period:editPeriodVal};
+  const {error}=await db.from('members').update(upd).eq('id',currentMemberId);
+  hideLoader(); btn.disabled=false;
+  if(error){toast('❌ Failed to save',true);return;}
+  const idx=members.findIndex(m=>m.id===currentMemberId);
+  if(idx!==-1) members[idx]={...members[idx],...upd};
+  closeEditModal(); renderDetail(currentMemberId); toast('✏️ Changes saved!');
+}
+
+// ── ATTENDANCE ─────────────────────────────────────────────────────────
+function changeDate(d) {
+  const next=new Date(attendanceDate); next.setDate(next.getDate()+d);
+  if(next>new Date()){toast('📅 Cannot mark future dates',true);return;}
+  attendanceDate=next; renderAttendance();
+}
+
+async function renderAttendance() {
+  const key=dateKey(attendanceDate);
+  document.getElementById('attendanceDateLabel').textContent='📅 '+fmtFull(attendanceDate);
+  const list=document.getElementById('attendanceList');
+  if(!members.length){list.innerHTML='<div class="empty-state"><div class="empty-icon">📋</div><div class="empty-title">No Members</div><div class="empty-desc">Add members first</div></div>';document.getElementById('attStatsBar').innerHTML='';return;}
+
+  const {data:attData,error}=await db.from('attendance').select('*').eq('date',key);
+  if(error){toast('❌ Failed to load',true);return;}
+  const attMap={};
+  (attData||[]).forEach(a=>{attMap[a.member_id]={status:a.status,id:a.id};});
+
+  const present=Object.values(attMap).filter(v=>v.status==='present').length;
+  const absent=Object.values(attMap).filter(v=>v.status==='absent').length;
+  const unmarked=members.length-present-absent;
+  document.getElementById('attStatsBar').innerHTML=`
+    <div class="stat-card"><div class="stat-value" style="color:var(--paid)">${present}</div><div class="stat-label">Present</div></div>
+    <div class="stat-card"><div class="stat-value" style="color:var(--overdue)">${absent}</div><div class="stat-label">Absent</div></div>
+    <div class="stat-card"><div class="stat-value" style="color:var(--muted)">${unmarked}</div><div class="stat-label">Unmarked</div></div>
+  `;
+
+  list.innerHTML=members.map(m=>{
+    const att=attMap[m.id];
+    const s=att?att.status:null;
+    const ps=getStatus(m);
+    const dotC=ps.s==='paid'?'var(--paid)':ps.s==='due'?'var(--due)':'var(--overdue)';
+    const statusTxt=s==='present'?'✓ Present':s==='absent'?'✕ Absent':'Not marked';
+    const statusCls=s||'not-marked';
+    return `<div class="attendance-card">
+      ${avatarEl(m,44)}
+      <div class="att-info">
+        <div class="att-name">${m.name} <span style="font-size:9px;color:${dotC};">●</span></div>
+        <div class="att-status ${statusCls}">${statusTxt}</div>
+      </div>
+      <div class="att-buttons">
+        <button class="att-btn att-btn-present ${s==='present'?'active':''}" onclick="markAtt('${m.id}','present','${key}')">✓</button>
+        <button class="att-btn att-btn-absent ${s==='absent'?'active':''}" onclick="markAtt('${m.id}','absent','${key}')">✕</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function markAtt(memberId, status, dateStr) {
+  const {data:ex}=await db.from('attendance').select('id,status').eq('member_id',memberId).eq('date',dateStr).maybeSingle();
+  if(ex) {
+    if(ex.status===status) await db.from('attendance').delete().eq('id',ex.id);
+    else await db.from('attendance').update({status}).eq('id',ex.id);
+  } else {
+    await db.from('attendance').insert({member_id:memberId,date:dateStr,status});
+  }
+  renderAttendance();
+}
+
+// ── INIT ────────────────────────────────────────────────────────────────
+loadMembers();
+</script>
+</body>
+</html>
