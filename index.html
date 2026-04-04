@@ -342,6 +342,11 @@
             <div class="period-pill" data-val="1 Year" onclick="selectPeriod(this)">1 Year</div>
           </div>
         </div>
+        <div class="form-group">
+          <label class="form-label">Joining Date *</label>
+          <input class="form-input" type="date" id="addJoinDate">
+          <div style="font-size:11px;color:var(--muted);margin-top:6px;">Payment countdown starts from this date</div>
+        </div>
         <button class="submit-btn" id="addBtn" onclick="addMember()">Add Member</button>
       </div>
     </div>
@@ -429,6 +434,10 @@
         <div class="period-pill" data-val="6 Months" onclick="selectEditPeriod(this)">6 Months</div>
         <div class="period-pill" data-val="1 Year" onclick="selectEditPeriod(this)">1 Year</div>
       </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Joining Date</label>
+      <input class="form-input" type="date" id="editJoinDate">
     </div>
     <button class="submit-btn" id="saveEditBtn" onclick="saveEdit()">Save Changes</button>
     <button style="width:100%;margin-top:12px;background:none;border:none;color:var(--muted);font-family:'DM Sans',sans-serif;font-size:14px;cursor:pointer;padding:12px;" onclick="closeEditModal()">Cancel</button>
@@ -604,11 +613,17 @@ function handlePhotoUpload(e) {
   reader.readAsDataURL(file);
 }
 
+function todayInputVal() {
+  const d=new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+
 function resetAdd() {
   ['addName','addAddress','addAge','addContact'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('photoPreview').style.display='none';
   document.getElementById('avatarPlaceholder').style.display='block';
   document.getElementById('photoInput').value='';
+  document.getElementById('addJoinDate').value=todayInputVal();
   addPhotoData=null; selectedPeriod='1 Month';
   document.querySelectorAll('#periodPills .period-pill').forEach((p,i)=>p.classList.toggle('selected',i===0));
 }
@@ -616,8 +631,13 @@ function resetAdd() {
 async function addMember() {
   const name=document.getElementById('addName').value.trim();
   const contact=document.getElementById('addContact').value.trim();
-  if(!name){toast('⚠️ Name is required',true);return;}
-  if(!contact){toast('⚠️ Contact is required',true);return;}
+  const joinDateVal=document.getElementById('addJoinDate').value;
+  if(!name){toast('Warning: Name is required',true);return;}
+  if(!contact){toast('Warning: Contact is required',true);return;}
+  if(!joinDateVal){toast('Warning: Joining date is required',true);return;}
+  const [y,mo,d]=joinDateVal.split('-').map(Number);
+  const joinDate=new Date(y,mo-1,d,0,0,0);
+  const joinISO=joinDate.toISOString();
   const btn=document.getElementById('addBtn'); btn.disabled=true;
   loader('Adding member...');
   const {error}=await db.from('members').insert({
@@ -626,12 +646,14 @@ async function addMember() {
     age:parseInt(document.getElementById('addAge').value)||null,
     contact, period:selectedPeriod,
     photo:addPhotoData,
-    joined:new Date().toISOString(),
-    last_payment:new Date().toISOString()
+    joined:joinISO,
+    last_payment:joinISO
   });
   hideLoader(); btn.disabled=false;
-  if(error){toast('❌ Failed to add member',true);return;}
-  toast('✅ Member added!');
+  if(error){toast('Failed to add member',true);return;}
+  const days=getMembershipDays(selectedPeriod);
+  const expiry=new Date(joinDate.getTime()+days*86400000);
+  toast('Member added! Expires '+expiry.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}));
   showScreen('members');
 }
 
@@ -665,13 +687,27 @@ async function renderDetail(id) {
 
 async function renewMembership() {
   loader('Renewing...');
-  const now=new Date().toISOString();
-  const {error}=await db.from('members').update({last_payment:now}).eq('id',currentMemberId);
+  const m=members.find(x=>x.id===currentMemberId);
+  if(!m){hideLoader();return;}
+
+  const days=getMembershipDays(m.period);
+  const lastPayment=new Date(m.last_payment);
+
+  // Always stack from expiry date regardless of when renewal is made
+  // e.g. joined 2 Mar, expired 2 Apr, renews on 5 Apr → new expiry = 2 May
+  const expiryDate=new Date(lastPayment.getTime() + days*86400000);
+  const newLastPaymentDate = expiryDate;
+  const newLastPaymentISO = newLastPaymentDate.toISOString();
+
+  const {error}=await db.from('members').update({last_payment:newLastPaymentISO}).eq('id',currentMemberId);
   hideLoader();
   if(error){toast('❌ Failed',true);return;}
-  const idx=members.findIndex(m=>m.id===currentMemberId);
-  if(idx!==-1) members[idx].last_payment=now;
-  renderDetail(currentMemberId); toast('🎉 Membership renewed!');
+  const idx=members.findIndex(x=>x.id===currentMemberId);
+  if(idx!==-1) members[idx].last_payment=newLastPaymentISO;
+
+  const newExpiry=new Date(newLastPaymentDate.getTime()+days*86400000);
+  renderDetail(currentMemberId);
+  toast(`🎉 Renewed! Valid until ${newExpiry.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}`);
 }
 
 function confirmDelete(){document.getElementById('confirmOverlay').classList.add('open');}
@@ -693,6 +729,13 @@ function openEditModal() {
   document.getElementById('editAddress').value=m.address||'';
   document.getElementById('editAge').value=m.age||'';
   document.getElementById('editContact').value=m.contact||'';
+  // Prefill join date
+  if(m.joined){
+    const jd=new Date(m.joined);
+    document.getElementById('editJoinDate').value=jd.getFullYear()+'-'+String(jd.getMonth()+1).padStart(2,'0')+'-'+String(jd.getDate()).padStart(2,'0');
+  } else {
+    document.getElementById('editJoinDate').value=todayInputVal();
+  }
   editPeriodVal=m.period;
   document.querySelectorAll('#editPeriodPills .period-pill').forEach(p=>p.classList.toggle('selected',p.dataset.val===m.period));
   document.getElementById('editModal').classList.add('open');
@@ -708,7 +751,13 @@ async function saveEdit() {
   if(!name){toast('⚠️ Name required',true);return;}
   const btn=document.getElementById('saveEditBtn'); btn.disabled=true;
   loader('Saving...');
-  const upd={name,address:document.getElementById('editAddress').value.trim(),age:parseInt(document.getElementById('editAge').value)||null,contact:document.getElementById('editContact').value.trim(),period:editPeriodVal};
+  const joinDateVal=document.getElementById('editJoinDate').value;
+  let joinISO=undefined;
+  if(joinDateVal){
+    const [y,mo,d]=joinDateVal.split('-').map(Number);
+    joinISO=new Date(y,mo-1,d,0,0,0).toISOString();
+  }
+  const upd={name,address:document.getElementById('editAddress').value.trim(),age:parseInt(document.getElementById('editAge').value)||null,contact:document.getElementById('editContact').value.trim(),period:editPeriodVal,...(joinISO&&{joined:joinISO,last_payment:joinISO})};
   const {error}=await db.from('members').update(upd).eq('id',currentMemberId);
   hideLoader(); btn.disabled=false;
   if(error){toast('❌ Failed to save',true);return;}
